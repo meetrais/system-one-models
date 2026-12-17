@@ -1,6 +1,6 @@
 # Gemini Decisions API Python samples
 
-Ask typed questions about shared text or media using Gemini Decision 1. These examples call `client.decisions.create` on the Gemini Developer API (`v1beta`) and print probabilities, confidence, and token usage. The API generates no text tokens.
+Ask typed questions about shared text or media using Gemini Decision 1 or Gemini Decision 2. These examples call `client.decisions.create` on the Gemini Developer API (`v1beta`) and print probabilities, confidence, and token usage. The API generates no text tokens.
 
 [Back to the repository overview](../README.md)
 
@@ -20,13 +20,15 @@ gemini-decisions-api/
   04_score_severity.py            # Ordered severity rubric
   05_multi_question_triage.py     # Multiple questions and routing logic
   06_multimodal_check.py          # Image, audio, video, and PDF CLI
+  07_decision_2_quickstart.py      # Gemini Decision 2 text quickstart
+  08_decision_2_multimodal_claim.py # Gemini Decision 2 mixed-media claim CLI
   tests/
     test_samples.py               # Offline tests
 ```
 
 ## Setup
 
-Use Python 3.10 or later and a Gemini API key with access to `gemini-decision-1`. From the repository root:
+Use Python 3.10 or later and a Gemini API key with access to the model you want to run (`gemini-decision-1` or `gemini-decision-2`). From the repository root:
 
 ### Windows PowerShell
 
@@ -34,7 +36,7 @@ Use Python 3.10 or later and a Gemini API key with access to `gemini-decision-1`
 cd gemini-decisions-api
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
+python -m pip install --upgrade -r requirements.txt
 # Create .env only if it does not already exist:
 Copy-Item .env.example .env
 ```
@@ -45,7 +47,7 @@ Copy-Item .env.example .env
 cd gemini-decisions-api
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
+python -m pip install --upgrade -r requirements.txt
 # Create .env only if it does not already exist:
 cp .env.example .env
 ```
@@ -75,6 +77,8 @@ If PowerShell blocks activation, use `.\.venv\Scripts\python.exe` in place of `p
 | [04_score_severity.py](./04_score_severity.py) | Ordered rubric, expected score, most likely level, and normalized score. |
 | [05_multi_question_triage.py](./05_multi_question_triage.py) | Structured order data and a customer message; independent `noul`, `choice`, and `score` questions combined in code. |
 | [06_multimodal_check.py](./06_multimodal_check.py) | A configurable yes/no check on image, audio, video, or PDF input. |
+| [07_decision_2_quickstart.py](./07_decision_2_quickstart.py) | A text yes/no check explicitly using `gemini-decision-2`. |
+| [08_decision_2_multimodal_claim.py](./08_decision_2_multimodal_claim.py) | Shared claim text and multiple attachments with `noul`, `choice`, and `score` questions. |
 
 Edit the message and questions in each text sample to try your own data. The triage sample prints workflow suggestions; a replacement goes to review and no external action is performed.
 
@@ -86,7 +90,37 @@ python 02_noul_product_defect.py
 python 03_choice_support_routing.py
 python 04_score_severity.py
 python 05_multi_question_triage.py
+python 07_decision_2_quickstart.py
 ```
+
+## Gemini Decision 2
+
+The new `07` and `08` scripts explicitly select `gemini-decision-2`, even if your existing `.env` selects Decision 1. They reuse the shared client for API-key loading, `v1beta`, and SDK compatibility checks. Upgrade the SDK in the environment used to run the scripts:
+
+```bash
+python -m pip install -U google-genai
+python 07_decision_2_quickstart.py
+```
+
+To send all five input types in one request, replace these filenames and the video URL with your own media:
+
+```bash
+python 08_decision_2_multimodal_claim.py --claim "Claim #904" --image pic.jpg --document bill.pdf --audio call.mp3 --video "https://your-host.example/clip.mp4"
+```
+
+Any attachment flag can be omitted; at least one is required. For example, a photo and PDF alone work:
+
+```bash
+python 08_decision_2_multimodal_claim.py --claim "Claim #904: item arrived damaged. Approve when the photo shows damage and the bill confirms the purchase." --image pic.jpg --document bill.pdf
+```
+
+The CLI sends local files as base64 `data` and HTTPS/Files API references as `uri`. Images use `medium` resolution and videos use `low`; PDFs and audio omit resolution. MIME defaults are `image/jpeg`, `application/pdf`, `audio/mp3`, and `video/mp4`. Override `--image-mime-type`, `--audio-mime-type`, or `--video-mime-type` to match other supported formats. Media paths are relative to the current terminal directory.
+
+The three questions match the supplied example: `approve` returns P(yes), `tier` selects `fast` or `manual`, and `severity` scores `None`, `Minor`, and `Major` on indices 0–2. Supply the claim details and approval policy with `--claim`, or edit `QUESTIONS` for your application. The script prints the answers without taking a claim action.
+
+To use Decision 2 with scripts `01`–`06`, set `GEMINI_DECISIONS_MODEL=gemini-decision-2` in the process environment or `.env`. Those scripts retain Decision 1 as their default.
+
+When migrating, Decision 2 `noul` spans 0–1, while Decision 1 spans 0.01–0.99. Decision 2 score confidence measures clustering across rubric levels; it need not equal the largest level probability. Recalibrate application thresholds using labeled data. See the [official confidence and migration guidance](https://aistudio.google.com/docs/decisions-api#confidence).
 
 The quickstart prints output in this form. Values below are illustrative, not a recorded API response:
 
@@ -158,11 +192,11 @@ Images and videos accept `low`, `medium`, or `high` resolution; `ultra_high` is 
 
 | Type | Result | Interpretation |
 | --- | --- | --- |
-| `noul` | `noul`, `confidence` | `noul` is P(yes), from 0.01 to 0.99; P(no) is `1 - noul`. |
+| `noul` | `noul`, `confidence` | `noul` is P(yes): 0.01–0.99 on Decision 1, 0–1 on Decision 2; P(no) is `1 - noul`. |
 | `choice` | `choice`, `probabilities`, `confidence` | Highest-probability option and a distribution across all supplied options. |
 | `score` | `score`, `probabilities`, `legend`, `confidence` | Probability-weighted average of zero-based rubric indices; can lie between levels. |
 
-Confidence is the top outcome's probability. A confident `noul` answer can mean **no**: for `noul=0.01`, confidence is `0.99`. Use the yes probability when testing a positive condition. Thresholds in these samples are illustrative and should be tuned on labeled examples from your own traffic.
+For `noul` and `choice`, confidence is the top outcome's probability. A confident `noul` answer can mean **no**: for `noul=0.01`, confidence is `0.99`. Use the yes probability when testing a positive condition. Score confidence is the highest level probability on Decision 1 and a measure of clustering across levels on Decision 2. Thresholds in these samples are illustrative and should be tuned on labeled examples from your own traffic.
 
 For a discrete score level, select the highest-probability entry rather than rounding the expected score. The display helper uses the returned legend and divides the expected score by the highest level index to normalize it to 0–1.
 
@@ -178,7 +212,7 @@ Choice options are sorted alphabetically by UTF-8 bytes, with exact ties resolve
 2. `gemini-decisions-api/.env`.
 3. Repository root `.env` for missing values.
 
-`GEMINI_API_KEY` is required. `GEMINI_DECISIONS_MODEL` defaults to `gemini-decision-1`, the model supported by the supplied guide. The client explicitly selects the Developer API rather than Vertex AI.
+`GEMINI_API_KEY` is required. For scripts `01`–`06`, `GEMINI_DECISIONS_MODEL` defaults to `gemini-decision-1`; set it to `gemini-decision-2` to switch. Scripts `07` and `08` always use Decision 2. The client explicitly selects the Developer API rather than Vertex AI.
 
 If `client.decisions.create` is missing, upgrade in the same Python environment: `python -m pip install --upgrade "google-genai>=3.2.0"`. API authentication, access, and HTTP errors propagate to the terminal; the examples do not replace failed requests with fabricated answers. Safety-blocked input returns HTTP 400 with an error instead of `answers`.
 
@@ -191,7 +225,7 @@ The guide limits requests to 1–1,000 questions, 2–255 choice options or scor
 | `Missing GEMINI_API_KEY` | Copy `.env.example` to `.env` and replace the placeholder, or set `GEMINI_API_KEY` in the process environment. |
 | Missing `google` or `dotenv` module | Activate the intended virtual environment and run `python -m pip install -r requirements.txt`. |
 | SDK upgrade error mentioning `client.decisions` | Run `python -m pip install --upgrade "google-genai>=3.2.0"` using the same interpreter that runs the sample. |
-| Authentication or model access error | Check the API key and its access to `gemini-decision-1`; confirm `GEMINI_DECISIONS_MODEL` has the intended value. |
+| Authentication or model access error | Check the API key and its access to the selected model; confirm `GEMINI_DECISIONS_MODEL` for scripts `01`–`06`. Scripts `07` and `08` require Decision 2 access. |
 | Editing `.env` has no effect | Check for an existing process environment variable, which takes precedence over `.env` values. |
 | PowerShell blocks `Activate.ps1` | Use `.\.venv\Scripts\python.exe` directly for installation and execution. |
 | Media CLI reports an invalid resolution | Use resolution only for images or videos; use `ultra_high` only for images. |
@@ -204,11 +238,13 @@ The guide limits requests to 1–1,000 questions, 2–255 choice options or scor
 python -m unittest discover -s tests -v
 ```
 
-Tests cover environment precedence, SDK compatibility errors, confidence gates (including confident negative answers), score interpretation, media block construction, and the text samples' request wiring. They do not require credentials or call the API. Live scripts require credentials, model access, and network access.
+Tests cover environment precedence, SDK compatibility errors, confidence gates (including confident negative answers), score interpretation, media block construction, the text samples' request wiring, and Decision 2 mixed-media requests. They do not require credentials or call the API. Live scripts require credentials, model access, and network access.
 
 ## References
 
 - [Official documentation index](https://aistudio.google.com/llms.txt)
 - [Decisions API guide](https://aistudio.google.com/docs/decisions-api)
 - [Gemini Decision 1](https://aistudio.google.com/docs/models/gemini-decision-1)
+- [Gemini Decision 2](https://aistudio.google.com/docs/models/gemini-decision-2)
+- [Model calibration and migration](https://aistudio.google.com/docs/decisions-api#calibration-migration)
 - [Files API](https://aistudio.google.com/docs/files)

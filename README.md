@@ -9,7 +9,7 @@ Python examples for turning messages into typed decisions: classify a request, s
 | Jev / TypeSafe | Urgency detection, support triage, lead qualification, and an interactive classifier using `Noul`, `Choice`, and `Score`. | [Jev README](./jev-code-samples/README.md) |
 | JevEval / DeepEval | Custom single-turn, conversation, and trajectory evaluation with weighted Jev questions. | [JevEval README](./JevEval/README.md) |
 | OpenAI Decisions API | Urgency detection, department routing, severity scoring, and multiple questions in one request using `predicate`, `choice`, and `score`. | [OpenAI Decisions README](./openai-decisions-api/README.md) |
-| Gemini Decisions API | Yes/no checks, department routing, severity scoring, support triage, and media checks using `noul`, `choice`, and `score`. | [Gemini Decisions README](./gemini-decisions-api/README.md) |
+| Gemini Decisions API | Gemini Decision 1 and 2 yes/no checks, department routing, severity scoring, support triage, and mixed-media claims using `noul`, `choice`, and `score`. | [Gemini Decisions README](./gemini-decisions-api/README.md) |
 | NVIDIA Nemotron 3.5 Decision | Tool-action safety check using `noul` with explicit true/false criteria. | [NVIDIA Nemotron README](./nvidia-nemotron-3.5-decision/README.md) |
 | Microsoft Decision | Text/JSON incident triage with `choice`, `score`, and `noul`, plus a Decision 1.1 parcel image check using Entra ID. | [Microsoft Decision README](./microsoft-decision/README.md) |
 
@@ -30,7 +30,7 @@ The scripts require network access and credentials for the chosen provider. The 
 - [jev-code-samples/](./jev-code-samples/): four scripts, `jev_client.py`, `requirements.txt`, and `.env.example`.
 - [JevEval/](./JevEval/): eight evaluation scripts covering custom rubrics, conversations, and trajectories, plus offline tests and setup instructions.
 - [openai-decisions-api/](./openai-decisions-api/): four scripts, `decision_client.py`, `requirements.txt`, and `.env.example`.
-- [gemini-decisions-api/](./gemini-decisions-api/): six scripts, `decision_client.py`, offline tests, `requirements.txt`, and `.env.example`.
+- [gemini-decisions-api/](./gemini-decisions-api/): eight scripts covering Gemini Decision 1 and 2, `decision_client.py`, offline tests, `requirements.txt`, and `.env.example`.
 - [nvidia-nemotron-3.5-decision/](./nvidia-nemotron-3.5-decision/): a tool-action safety quickstart, `requirements.txt`, and setup instructions.
 - [microsoft-decision/](./microsoft-decision/): text/JSON and image examples, an Entra ID request helper, `requirements.txt`, and setup instructions.
 - [LICENSE](./LICENSE): Apache License 2.0.

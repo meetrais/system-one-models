@@ -176,5 +176,96 @@ class SampleTests(unittest.TestCase):
             self.assertIn(expected, output.getvalue())
 
 
+class Decision2Tests(unittest.TestCase):
+    def test_quickstart_ignores_legacy_model_setting(self):
+        sample = load_sample("07_decision_2_quickstart.py")
+        with patch.dict(os.environ, {"GEMINI_DECISIONS_MODEL": "gemini-decision-1"}):
+            with patch.object(sample, "create_client") as factory, patch.object(sample, "print_result"):
+                with patch("sys.stdout", new_callable=io.StringIO):
+                    sample.main()
+        client = factory.return_value.__enter__.return_value
+        client.decisions.create.assert_called_once()
+        request = client.decisions.create.call_args.kwargs
+        self.assertEqual(request["model"], "gemini-decision-2")
+        CreateDecisionRequest.model_validate(request)
+        factory.return_value.__exit__.assert_called_once()
+
+    def test_claim_combines_all_modalities_in_one_sdk_request(self):
+        sample = load_sample("08_decision_2_multimodal_claim.py")
+        with tempfile.TemporaryDirectory() as directory:
+            paths = [Path(directory) / name for name in ("pic.jpg", "bill.pdf", "call.mp3")]
+            for path in paths:
+                path.write_bytes(b"offline fixture: " + path.name.encode())
+            video_uri = "https://example.com/clip.mp4"
+            with patch.object(sample, "create_client") as factory, patch.object(sample, "print_result"):
+                with patch("sys.stdout", new_callable=io.StringIO):
+                    sample.main([
+                        "--image", str(paths[0]), "--document", str(paths[1]),
+                        "--audio", str(paths[2]), "--video", video_uri,
+                    ])
+            client = factory.return_value.__enter__.return_value
+            client.decisions.create.assert_called_once()
+            request = client.decisions.create.call_args.kwargs
+            self.assertEqual(request["model"], "gemini-decision-2")
+            CreateDecisionRequest.model_validate(request)
+            blocks = request["input"]
+            self.assertEqual([block["type"] for block in blocks],
+                             ["text", "image", "document", "audio", "video"])
+            self.assertEqual(blocks[0]["text"], "Claim #904\n")
+            for block, path in zip(blocks[1:4], paths):
+                self.assertEqual(base64.b64decode(block["data"]), path.read_bytes())
+                self.assertNotIn("uri", block)
+            self.assertEqual(blocks[1]["resolution"], "medium")
+            self.assertNotIn("resolution", blocks[2])
+            self.assertNotIn("resolution", blocks[3])
+            self.assertEqual(blocks[4]["uri"], video_uri)
+            self.assertEqual(blocks[4]["resolution"], "low")
+            self.assertEqual({q["type"] for q in request["questions"].values()},
+                             {"noul", "choice", "score"})
+
+    def test_claim_accepts_single_attachment_and_mime_override(self):
+        sample = load_sample("08_decision_2_multimodal_claim.py")
+        uri = "https://example.com/photo.png"
+        with patch.object(sample, "create_client") as factory, patch.object(sample, "print_result"):
+            with patch("sys.stdout", new_callable=io.StringIO):
+                sample.main(["--claim", "Damaged item", "--image", uri,
+                             "--image-mime-type", "image/png"])
+        request = factory.return_value.__enter__.return_value.decisions.create.call_args.kwargs
+        CreateDecisionRequest.model_validate(request)
+        self.assertEqual(len(request["input"]), 2)
+        self.assertEqual(request["input"][1], {
+            "type": "image", "uri": uri, "mime_type": "image/png", "resolution": "medium",
+        })
+
+    def test_invalid_claim_input_fails_before_client_creation(self):
+        sample = load_sample("08_decision_2_multimodal_claim.py")
+        for argv in ([], ["--claim", " ", "--image", "https://example.com/pic.jpg"],
+                     ["--image", "https://example.com/pic.jpg", "--image-mime-type", "audio/mp3"],
+                     ["--document", str(SAMPLE_DIR / "tests" / "missing-claim.pdf")]):
+            with self.subTest(argv=argv), patch.object(sample, "create_client") as factory:
+                with patch("sys.stderr", new_callable=io.StringIO), self.assertRaises(SystemExit) as error:
+                    sample.main(argv)
+                self.assertEqual(error.exception.code, 2)
+                factory.assert_not_called()
+
+    def test_full_probability_range_and_score_confidence_are_preserved(self):
+        result = CreateDecisionResponse.model_validate({
+            "answers": {
+                "yes": {"type": "noul", "noul": 1.0, "confidence": 1.0},
+                "no": {"type": "noul", "noul": 0.0, "confidence": 1.0},
+                "severity": {
+                    "type": "score", "score": 0.5, "confidence": 0.8,
+                    "probabilities": {"0": 0.5, "1": 0.5, "2": 0.0},
+                    "legend": {"0": "None", "1": "Minor", "2": "Major"},
+                },
+            },
+        })
+        with patch("sys.stdout", new_callable=io.StringIO) as output:
+            decision_client.print_result(result)
+        for expected in ["P(yes): 1.000; P(no): 0.000", "P(yes): 0.000; P(no): 1.000",
+                         "confidence: 0.800", "normalized score: 0.250"]:
+            self.assertIn(expected, output.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()
